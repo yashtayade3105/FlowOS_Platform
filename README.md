@@ -2,9 +2,13 @@
 
 An independent, responsive institutional quantitative research frontend for FlowOS Machine Learning Model. Built with React, Next.js and TypeScript; includes a server-side, read-only API gateway.
 
+## ATLAS interface
+
+ATLAS is the default light institutional workspace, with an optional dark appearance, responsive navigation and accessible controls. Its probability curve represents the empirical percentile distribution of the currently returned scores, not historical performance. The curve and histogram use the exact selected source snapshot. No fabricated market time series is displayed.
+
 ## Workspaces
 
-- **Overview:** ranked universe, calibrated probability distribution, conviction composition, model policy and source health.
+- **Overview:** ranked universe, percentile curve, calibrated probability histogram, conviction composition, top signals, readiness controls, model policy and source health.
 - **Signal explorer:** book selection (Growth, Value, Russell 2000), ticker search, decision filters, sorting, paging and provenance-labelled CSV export.
 - **Watchlist:** browser-local, separated by book and data mode.
 - **Security inspector:** prediction breakdown, conformal set, risk vetoes, model engines, explanation drivers.
@@ -25,6 +29,8 @@ npm run dev
 ```
 
 Open http://127.0.0.1:3000. The default **Demo** mode runs without a backend and uses clearly labelled, deterministic synthetic examples. It does not show actual securities or model predictions as live results.
+
+For an existing clean checkout, use `git pull --ff-only`, `npm ci` and `npm run dev` to update.
 
 ## Connect the existing local ML model
 

@@ -81,3 +81,16 @@ export function exportCsv(rows:RankItem[],source:Mode,date:string,book:Book){
 export function isStale(date:string,now=new Date()){
  const start=Date.parse(date+"T00:00:00Z");return !Number.isFinite(start)||now.getTime()-start>4*86400000||start>now.getTime();
 }
+
+/** Empirical percentiles, interpolated over a copy of the returned scores.
+ * This is a cross-sectional distribution, never a time-series estimate.
+ */
+export function probabilityQuantiles(rows:Pick<RankItem,"calibrated_prob">[], samples=41):{percentile:number;probability:number}[]{
+ const values=rows.map(r=>r.calibrated_prob).filter(v=>Number.isFinite(v)&&v>=0&&v<=1).sort((a,b)=>a-b);
+ if(!values.length)return [];
+ const count=Math.max(2,Math.min(101,Math.trunc(Number.isFinite(samples)?samples:41)));
+ return Array.from({length:count},(_,i)=>{
+  const percentile=i/(count-1)*100,rank=i/(count-1)*(values.length-1),lo=Math.floor(rank),hi=Math.ceil(rank);
+  return {percentile,probability:values[lo]+(values[hi]-values[lo])*(rank-lo)};
+ });
+}
