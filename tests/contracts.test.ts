@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {BOOKS,validateResponse,parseResearch,filterRankings,distribution,exportCsv,isStale} from "../model.ts";
+import {BOOKS,validateResponse,parseResearch,filterRankings,distribution,probabilityQuantiles,exportCsv,isStale} from "../model.ts";
 import {demoRank,demoPrediction,demoExplain,demoDrift,demoShadow,DEMO_HEALTH,DEMO_SHADOW_HEALTH,DEMO_RESEARCH} from "../demo.ts";
 import {authorized,getConfig,routeFor,upstreamUrl} from "../gateway.ts";
 
@@ -57,4 +57,15 @@ test("production requires an operator key and does not expose secrets",()=>{
  assert.equal(authorized({NODE_ENV:"development"},undefined),true);
  assert.deepEqual(getConfig(env),{legacy_configured:false,v4_configured:true,operator_key_required:true,connected_allowed:true});
  assert.ok(!JSON.stringify(getConfig(env)).includes("private"));
+});
+
+
+test("ATLAS percentile chart is computed only from valid returned probabilities",()=>{
+ const rows=[{calibrated_prob:.8},{calibrated_prob:.2},{calibrated_prob:.4},{calibrated_prob:NaN},{calibrated_prob:1.5}];
+ const points=probabilityQuantiles(rows,5);
+ assert.deepEqual(points.map(p=>p.percentile),[0,25,50,75,100]);
+ assert.ok(points.every((p,i)=>Math.abs(p.probability-[.2,.3,.4,.6,.8][i])<1e-9));
+ assert.deepEqual(probabilityQuantiles([],5),[]);
+ assert.ok(probabilityQuantiles([{calibrated_prob:.35}],5).every(p=>p.probability===.35));
+ assert.equal(rows[0].calibrated_prob,.8);
 });
