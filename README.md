@@ -4,12 +4,12 @@ An independent, responsive institutional quantitative research frontend for Flow
 
 ## ATLAS interface
 
-ATLAS is the default light institutional workspace, with an optional dark appearance, responsive navigation and accessible controls. Its probability curve represents the empirical percentile distribution of the currently returned scores, not historical performance. The curve and histogram use the exact selected source snapshot. No fabricated market time series is displayed.
+ATLAS Professional is the default light institutional workspace with a contrasting navy navigation rail, optional dark appearance, responsive navigation and accessible controls. Quick search (Ctrl+K / Cmd+K) opens workspace pages, snapshot securities and common actions. From the signal explorer, use the compare icon to select up to four securities from the same book/source snapshot, then compare their model outputs side by side. Comparison selections are session-local and reset on book or source changes. Its probability curve represents the empirical percentile distribution of the currently returned scores, not historical performance. The curve and histogram use the exact selected source snapshot. No fabricated market time series is displayed.
 
 ## Workspaces
 
-- **Overview:** ranked universe, percentile curve, calibrated probability histogram, conviction composition, top signals, readiness controls, model policy and source health.
-- **Signal explorer:** book selection (Growth, Value, Russell 2000), ticker search, decision filters, sorting, paging and provenance-labelled CSV export.
+- **Overview:** ranked universe, interactive percentile curve (including 10th, 50th and 90th percentiles), calibrated probability histogram, conviction composition with tier drill-down, top signals, readiness controls, model policy and source health.
+- **Signal explorer:** book selection (Growth, Value, Russell 2000), ticker search, decision filters, sorting, paging, up to four-security comparison and provenance-labelled CSV export.
 - **Watchlist:** browser-local, separated by book and data mode.
 - **Security inspector:** prediction breakdown, conformal set, risk vetoes, model engines, explanation drivers.
 - **Model research:** load a Phase 9 development JSON report in the browser; compare AUC, Brier loss and Rank IC. Reports are not uploaded. Imported data remains available during navigation, not across reloads.
