@@ -1,0 +1,180 @@
+/** Automated unit & contract security tests for Phase 23 V4 BFF integration. */
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  V4_OPS,
+  isLoopbackOriginUrl,
+  resolveScopeToken,
+  getV4ConfigStatus,
+  routeForV4,
+  validateInferPayloadShape,
+} from "../src/v4/gateway_v4.ts";
+import { assertGovernanceLocked, validateV4Response } from "../src/v4/contracts.ts";
+import type { GovernanceContract } from "../src/v4/contracts.ts";
+
+const LOCKED_GOV: GovernanceContract = {
+  policy: "SHADOW_ONLY",
+  production_eligible: false,
+  selected_production_model: null,
+  live_weight: 0,
+  auto_promote: false,
+  pit_certified: false,
+};
+
+describe("FlowOS V4 Gateway Allowlist & Loopback Security", () => {
+  it("allows only registered 21 V4 operations", () => {
+    assert.equal(V4_OPS.length, 21);
+    assert.ok(V4_OPS.includes("v4-predict"));
+    assert.throws(() => routeForV4("v4-promote" as never, {}), /Unsupported V4 operation/);
+  });
+
+  it("enforces strict loopback upstream origins and rejects public hosts", () => {
+    assert.equal(isLoopbackOriginUrl("http://127.0.0.1:8044"), true);
+    assert.equal(isLoopbackOriginUrl("http://localhost:8044"), true);
+    assert.equal(isLoopbackOriginUrl("http://[::1]:8044"), true);
+    assert.equal(isLoopbackOriginUrl("https://api.example.com"), false);
+    assert.equal(isLoopbackOriginUrl("http://0.0.0.0:8044"), false);
+    assert.equal(isLoopbackOriginUrl("http://user:pass@127.0.0.1:8044"), false);
+    assert.equal(isLoopbackOriginUrl("ftp://127.0.0.1:8044"), false);
+    assert.equal(isLoopbackOriginUrl(undefined), false);
+  });
+
+  it("selects minimal-privilege scoped token and enforces >=32 char length", () => {
+    const env = {
+      FLOWOS_V4_API_READ_TOKEN: "r".repeat(32),
+      FLOWOS_V4_API_INFER_TOKEN: "i".repeat(32),
+      FLOWOS_V4_API_OPS_TOKEN: "o".repeat(32),
+      FLOWOS_V4_API_TOKEN: "m".repeat(32),
+    } as unknown as NodeJS.ProcessEnv;
+
+    assert.equal(resolveScopeToken(env, "read"), "r".repeat(32));
+    assert.equal(resolveScopeToken(env, "infer"), "i".repeat(32));
+    assert.equal(resolveScopeToken(env, "ops"), "o".repeat(32));
+
+    const shortEnv = { FLOWOS_V4_API_READ_TOKEN: "too-short" } as unknown as NodeJS.ProcessEnv;
+    assert.equal(resolveScopeToken(shortEnv, "read"), null);
+  });
+
+  it("never leaks backend tokens into getV4ConfigStatus browser status payload", () => {
+    const secret = "secret-v4-token-value-with-32-plus-chars";
+    const status = getV4ConfigStatus({
+      NODE_ENV: "development",
+      FLOWOS_V4_URL: "http://127.0.0.1:8044",
+      FLOWOS_V4_API_TOKEN: secret,
+    } as unknown as NodeJS.ProcessEnv);
+
+    assert.equal(status.v4_backend_configured, true);
+    assert.equal(status.loopback_verified, true);
+    assert.equal(status.scopes_configured.ops, true);
+    assert.equal(JSON.stringify(status).includes(secret), false);
+  });
+
+  it("rejects path traversal and malformed IDs in routeForV4", () => {
+    assert.throws(() => routeForV4("v4-model-detail", { model_id: "../etc/passwd" }), /Invalid model_id/);
+    assert.throws(() => routeForV4("v4-experiment-detail", { experiment_id: "exp/../../bad" }), /Invalid experiment_id/);
+    assert.throws(() => routeForV4("v4-models-compare", {}), /Missing comparison specs/);
+
+    const ok = routeForV4("v4-model-detail", { model_id: "russell/xgboost_price", version: "p09" });
+    assert.equal(ok.route, "/api/v4/models/russell/xgboost_price?version=p09");
+    assert.equal(ok.scope, "read");
+  });
+
+  it("validates single and batch inference request payloads strictly", () => {
+    assert.doesNotThrow(() =>
+      validateInferPayloadShape("v4-predict", {
+        model_id: "russell/xgboost_price",
+        version: "p09",
+        ticker: "AAPL",
+        session_date: "2026-12-24",
+      })
+    );
+    assert.throws(
+      () =>
+        validateInferPayloadShape("v4-predict", {
+          model_id: "russell/xgboost_price",
+          version: "p09",
+          ticker: "BAD TICKER!",
+          session_date: "2026-12-24",
+        }),
+      /Invalid ticker symbol/
+    );
+    assert.throws(
+      () =>
+        validateInferPayloadShape("v4-predict", {
+          model_id: "russell/xgboost_price",
+          version: "p09",
+          ticker: "AAPL",
+          session_date: "12/24/2026",
+        }),
+      /Invalid session_date/
+    );
+    const oversized = Array.from({ length: 257 }, () => ({ ticker: "AAPL", features: {} }));
+    assert.throws(
+      () =>
+        validateInferPayloadShape("v4-predict-batch", {
+          model_id: "russell/xgboost_price",
+          version: "p09",
+          session_date: "2026-12-24",
+          items: oversized,
+        }),
+      /between 1 and 256 items/
+    );
+  });
+});
+
+describe("FlowOS V4 Governance & Response Contract Enforcement", () => {
+  it("accepts strictly locked research governance and rejects relaxed governance", () => {
+    assert.equal(assertGovernanceLocked(LOCKED_GOV), true);
+    assert.equal(assertGovernanceLocked({ ...LOCKED_GOV, production_eligible: true }), false);
+    assert.equal(assertGovernanceLocked({ ...LOCKED_GOV, live_weight: 0.01 }), false);
+    assert.equal(assertGovernanceLocked({ ...LOCKED_GOV, pit_certified: true }), false);
+    assert.equal(assertGovernanceLocked({ ...LOCKED_GOV, policy: "PRODUCTION" }), false);
+    assert.equal(assertGovernanceLocked({ ...LOCKED_GOV, selected_production_model: "m1" }), false);
+  });
+
+  it("validates prediction probability bounds and rejects governance drift", () => {
+    const validPredict = {
+      request_id: "req-1",
+      governance: LOCKED_GOV,
+      prediction: { research_probability: 0.54, raw_score: 0.16 },
+    };
+    assert.equal(validateV4Response("v4-predict", validPredict), true);
+    assert.equal(
+      validateV4Response("v4-predict", {
+        ...validPredict,
+        prediction: { research_probability: 1.2, raw_score: 0.16 },
+      }),
+      false
+    );
+    assert.equal(
+      validateV4Response("v4-predict", {
+        ...validPredict,
+        governance: { ...LOCKED_GOV, production_eligible: true },
+      }),
+      false
+    );
+  });
+
+  it("rejects exposed prospective outcomes or non-verified compare responses", () => {
+    assert.equal(
+      validateV4Response("v4-prospective-status", {
+        status: "PROSPECTIVE_COLLECTION_PENDING",
+        mature_sessions: 0,
+        min_mature_sessions_required: 120,
+        outcomes_exposed: false,
+        governance: LOCKED_GOV,
+      }),
+      true
+    );
+    assert.equal(
+      validateV4Response("v4-prospective-status", {
+        status: "PROSPECTIVE_COLLECTION_PENDING",
+        mature_sessions: 0,
+        min_mature_sessions_required: 120,
+        outcomes_exposed: true,
+        governance: LOCKED_GOV,
+      }),
+      false
+    );
+  });
+});
