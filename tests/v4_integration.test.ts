@@ -11,6 +11,7 @@ import {
 } from "../src/v4/gateway_v4.ts";
 import { assertGovernanceLocked, validateV4Response } from "../src/v4/contracts.ts";
 import type { GovernanceContract } from "../src/v4/contracts.ts";
+import { authContextFingerprint, getAuthEpoch, invalidateV4Cache, v4Get } from "../src/v4/client.ts";
 
 const LOCKED_GOV: GovernanceContract = {
   policy: "SHADOW_ONLY",
@@ -22,9 +23,11 @@ const LOCKED_GOV: GovernanceContract = {
 };
 
 describe("FlowOS V4 Gateway Allowlist & Loopback Security", () => {
-  it("allows only registered 21 V4 operations", () => {
-    assert.equal(V4_OPS.length, 21);
+  it("allows only registered 27 V4 operations including read-only Phase 24 ops", () => {
+    assert.equal(V4_OPS.length, 27);
     assert.ok(V4_OPS.includes("v4-predict"));
+    assert.ok(V4_OPS.includes("v4-ops-overview"));
+    assert.equal(routeForV4("v4-ops-overview", {}).scope, "ops");
     assert.throws(() => routeForV4("v4-promote" as never, {}), /Unsupported V4 operation/);
   });
 
@@ -176,5 +179,65 @@ describe("FlowOS V4 Governance & Response Contract Enforcement", () => {
       }),
       false
     );
+  });
+
+  it("isolates frontend GET cache and aborts stale responses across operator key changes", async () => {
+    invalidateV4Cache();
+    assert.notEqual(authContextFingerprint("operator-secret-key-a-24"), authContextFingerprint("operator-secret-key-b-24"));
+    assert.equal(authContextFingerprint(""), "anon");
+    assert.equal(authContextFingerprint("operator-secret-key-a-24").includes("secret"), false);
+
+    let callCount = 0;
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      callCount += 1;
+      return new Response(
+        JSON.stringify({
+          status: "HEALTHY",
+          operational_health_is_not_predictive_validation: true,
+          registry_healthy: true,
+          governance: LOCKED_GOV,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const e0 = getAuthEpoch();
+      await v4Get("v4-health", {}, { operatorKey: "operator-key-alpha-12345678" });
+      await v4Get("v4-health", {}, { operatorKey: "operator-key-alpha-12345678" });
+      assert.equal(callCount, 1);
+
+      // Switching credential clears previous cache and forces fresh authenticated fetch
+      await v4Get("v4-health", {}, { operatorKey: "operator-key-bravo-12345678" });
+      assert.equal(callCount, 2);
+      assert.ok(getAuthEpoch() > e0);
+
+      // Stale in-flight promise resolving after credential change aborts rather than resolving old data
+      let releaseFetch!: () => void;
+      globalThis.fetch = (() =>
+        new Promise<Response>((resolve) => {
+          releaseFetch = () =>
+            resolve(
+              new Response(
+                JSON.stringify({
+                  status: "HEALTHY",
+                  operational_health_is_not_predictive_validation: true,
+                  registry_healthy: true,
+                  governance: LOCKED_GOV,
+                }),
+                { status: 200, headers: { "Content-Type": "application/json" } }
+              )
+            );
+        })) as typeof fetch;
+
+      const inflight = v4Get("v4-health", {}, { operatorKey: "operator-key-bravo-12345678", bypassCache: true });
+      invalidateV4Cache();
+      releaseFetch();
+      await assert.rejects(inflight, /Stale credential epoch aborted/);
+    } finally {
+      globalThis.fetch = origFetch;
+      invalidateV4Cache();
+    }
   });
 });

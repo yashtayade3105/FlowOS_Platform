@@ -33,6 +33,12 @@ export type V4Operation =
   | "v4-datasets"
   | "v4-feature-schemas"
   | "v4-data-quality"
+  | "v4-ops-overview"
+  | "v4-ops-drift"
+  | "v4-ops-incidents"
+  | "v4-ops-backups"
+  | "v4-ops-retraining"
+  | "v4-ops-pit-readiness"
   | "v4-predict"
   | "v4-predict-batch";
 
@@ -367,6 +373,74 @@ export type V4BatchPredictResponse = Omit<V4SinglePredictResponse, "prediction">
   predictions: V4PredictionItem[];
 };
 
+export type V4OpsOverviewResponse = {
+  status: string;
+  generated_at_utc?: string;
+  health: Record<string, unknown>;
+  pipeline: Record<string, unknown>;
+  prospective: Record<string, unknown>;
+  artifacts: Record<string, unknown>;
+  backup_and_recovery: Record<string, unknown>;
+  incidents_summary: { active_incidents: number; total_incidents: number; by_status: Record<string, number> };
+  retraining_governance: Record<string, unknown>;
+  operational_health_is_not_predictive_validation: boolean;
+  governance: GovernanceContract;
+};
+
+export type V4OpsDriftResponse = {
+  checked_at_utc?: string;
+  status: string;
+  reference_sha256: string | null;
+  thresholds?: Record<string, unknown>;
+  books: Record<string, unknown>;
+  outcome_inspection_performed: boolean;
+  governance: GovernanceContract;
+};
+
+export type V4OpsIncidentsResponse = {
+  total_incidents: number;
+  active_incidents: number;
+  by_status: Record<string, number>;
+  active_by_severity: Record<string, number>;
+  items: Record<string, unknown>[];
+  alerts_recent: Record<string, unknown>[];
+  external_transmission: boolean;
+  governance: GovernanceContract;
+};
+
+export type V4OpsBackupsResponse = {
+  backup_available: boolean;
+  backup_count?: number;
+  retention_limit?: number;
+  latest_backup_id?: string;
+  latest_rehearsal?: Record<string, unknown>;
+  backups: Record<string, unknown>[];
+  status: string;
+  governance: GovernanceContract;
+};
+
+export type V4OpsRetrainingResponse = {
+  evaluated_at_utc?: string;
+  allowed_outputs?: string[];
+  auto_retrain_enabled: boolean;
+  frozen_shadow_model_protected: boolean;
+  frozen_model_id: string;
+  prerequisites_status?: Record<string, unknown>;
+  books: Record<string, unknown>;
+  governance: GovernanceContract;
+};
+
+export type V4OpsPitReadinessResponse = {
+  checked_at_utc?: string;
+  pit_certified: false;
+  freshness_status?: string;
+  equity_etf_date_aligned?: boolean | null;
+  warehouse_coverage?: Record<string, unknown>;
+  acq_contracts: Record<string, unknown>[];
+  phase25_pit_roadmap: string[];
+  governance: GovernanceContract;
+};
+
 const isObj = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 const isFiniteNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -451,6 +525,34 @@ export function validateV4Response(op: V4Operation, payload: unknown): boolean {
       return Array.isArray(payload.feature_schemas) && payload.pit_certified === false;
     case "v4-data-quality":
       return payload.pit_certified === false && Array.isArray(payload.known_blockers);
+    case "v4-ops-overview":
+      return (
+        typeof payload.status === "string" &&
+        payload.operational_health_is_not_predictive_validation === true &&
+        isObj(payload.health)
+      );
+    case "v4-ops-drift":
+      return (
+        typeof payload.status === "string" &&
+        payload.outcome_inspection_performed === false &&
+        isObj(payload.books)
+      );
+    case "v4-ops-incidents":
+      return (
+        isFiniteNum(payload.active_incidents) &&
+        Array.isArray(payload.items) &&
+        payload.external_transmission === false
+      );
+    case "v4-ops-backups":
+      return typeof payload.backup_available === "boolean" && typeof payload.status === "string";
+    case "v4-ops-retraining":
+      return (
+        payload.auto_retrain_enabled === false &&
+        payload.frozen_shadow_model_protected === true &&
+        isObj(payload.books)
+      );
+    case "v4-ops-pit-readiness":
+      return payload.pit_certified === false && Array.isArray(payload.acq_contracts);
     case "v4-predict":
       return (
         typeof payload.request_id === "string" &&

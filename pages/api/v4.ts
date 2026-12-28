@@ -18,8 +18,17 @@ export const config = {
   },
 };
 
+function sanitizeErrorDetail(raw: string): string {
+  return raw
+    .replace(/([A-Za-z]:\\[^\s"'<>|]+|\/(?:home|Users|var|etc|app|opt|tmp)\/[^\s"'<>|]+)/gi, "[REDACTED_PATH]")
+    .replace(/(postgresql:\/\/[^\s"']+|Bearer\s+[A-Za-z0-9._\-]+)/gi, "[REDACTED_CREDENTIAL]");
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Frame-Options", "DENY");
 
   const op = String(req.query.op ?? "") as V4Operation;
   if (!V4_OPS.includes(op)) {
@@ -99,10 +108,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (!upstream.ok) {
-      const safeDetail =
-        (payload && typeof payload.message === "string" && payload.message) ||
-        (payload && typeof payload.detail === "string" && payload.detail) ||
-        `V4 backend returned HTTP ${upstream.status}`;
+      const safeDetail = sanitizeErrorDetail(
+        String(
+          (payload && typeof payload.message === "string" && payload.message) ||
+            (payload && typeof payload.detail === "string" && payload.detail) ||
+            `V4 backend returned HTTP ${upstream.status}`
+        )
+      );
       return res.status(upstream.status).json({
         error: safeDetail,
         error_code: payload?.error_code ?? `HTTP_${upstream.status}`,

@@ -22,6 +22,12 @@ export const V4_OPS: readonly V4Operation[] = [
   "v4-datasets",
   "v4-feature-schemas",
   "v4-data-quality",
+  "v4-ops-overview",
+  "v4-ops-drift",
+  "v4-ops-incidents",
+  "v4-ops-backups",
+  "v4-ops-retraining",
+  "v4-ops-pit-readiness",
   "v4-predict",
   "v4-predict-batch",
 ] as const;
@@ -184,6 +190,18 @@ export function routeForV4(
       return { method: "GET", route: "/api/v4/feature-schemas", scope: "read" };
     case "v4-data-quality":
       return { method: "GET", route: "/api/v4/data-quality", scope: "read" };
+    case "v4-ops-overview":
+      return { method: "GET", route: "/api/v4/ops/overview", scope: "ops" };
+    case "v4-ops-drift":
+      return { method: "GET", route: "/api/v4/ops/drift", scope: "ops" };
+    case "v4-ops-incidents":
+      return { method: "GET", route: "/api/v4/ops/incidents", scope: "ops" };
+    case "v4-ops-backups":
+      return { method: "GET", route: "/api/v4/ops/backups", scope: "ops" };
+    case "v4-ops-retraining":
+      return { method: "GET", route: "/api/v4/ops/retraining-governance", scope: "ops" };
+    case "v4-ops-pit-readiness":
+      return { method: "GET", route: "/api/v4/ops/pit-readiness", scope: "ops" };
     case "v4-predict":
       return { method: "POST", route: "/api/v4/research/predict", scope: "infer" };
     case "v4-predict-batch":
