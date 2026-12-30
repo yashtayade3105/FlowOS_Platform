@@ -39,6 +39,7 @@ export type V4Operation =
   | "v4-ops-backups"
   | "v4-ops-retraining"
   | "v4-ops-pit-readiness"
+  | "v4-ops-pipeline-recovery"
   | "v4-predict"
   | "v4-predict-batch";
 
@@ -141,6 +142,16 @@ export type V4ProspectiveStatus = {
   ledger_integrity_valid: boolean | null;
   outcomes_exposed: false;
   portable_mode?: boolean;
+  official_captured_sessions?: number;
+  pending_outcome_maturity_sessions?: number;
+  missed_sessions?: string[];
+  missed_sessions_count?: number;
+  next_eligible_capture?: {
+    target_session?: string;
+    entry_session?: string;
+    capture_deadline_utc?: string;
+    earliest_post_publish_utc?: string;
+  } | null;
   governance: GovernanceContract;
 };
 
@@ -441,6 +452,27 @@ export type V4OpsPitReadinessResponse = {
   governance: GovernanceContract;
 };
 
+export type V4OpsPipelineRecoveryResponse = {
+  snapshot_at_utc?: string;
+  expected_phase26_commit?: string;
+  infrastructure_reachable: boolean;
+  data_freshness_status: string;
+  capture_ready: boolean;
+  predictive_pit_certified?: false;
+  operational_health_is_not_predictive_validation: boolean;
+  outcomes_exposed: false;
+  milestones?: Record<string, boolean>;
+  warehouse?: Record<string, unknown>;
+  source_health?: Record<string, unknown>;
+  freshness: Record<string, unknown>;
+  scheduler?: Record<string, unknown>;
+  prospective?: Record<string, unknown>;
+  root_cause?: Record<string, unknown>;
+  recovery?: Record<string, unknown>;
+  incidents?: Record<string, unknown>;
+  governance: GovernanceContract;
+};
+
 const isObj = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 const isFiniteNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -553,6 +585,13 @@ export function validateV4Response(op: V4Operation, payload: unknown): boolean {
       );
     case "v4-ops-pit-readiness":
       return payload.pit_certified === false && Array.isArray(payload.acq_contracts);
+    case "v4-ops-pipeline-recovery":
+      return (
+        typeof payload.data_freshness_status === "string" &&
+        payload.operational_health_is_not_predictive_validation === true &&
+        payload.outcomes_exposed === false &&
+        isObj(payload.freshness)
+      );
     case "v4-predict":
       return (
         typeof payload.request_id === "string" &&

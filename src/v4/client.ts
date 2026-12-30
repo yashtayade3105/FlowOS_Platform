@@ -66,7 +66,11 @@ export async function v4Get<T>(
   const queryStr = q.toString();
   const cacheKey = `${fp}|${queryStr}`;
   const isUncachedTelemetry =
-    op === "v4-telemetry" || op === "v4-ops-incidents" || op === "v4-ops-overview" || op === "v4-ops-backups";
+    op === "v4-telemetry" ||
+    op === "v4-ops-incidents" ||
+    op === "v4-ops-overview" ||
+    op === "v4-ops-backups" ||
+    op === "v4-ops-pipeline-recovery";
 
   if (!options.bypassCache && !isUncachedTelemetry) {
     const hit = _readCache.get(cacheKey);
