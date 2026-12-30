@@ -40,6 +40,7 @@ export type V4Operation =
   | "v4-ops-retraining"
   | "v4-ops-pit-readiness"
   | "v4-ops-pipeline-recovery"
+  | "v4-ops-deployment"
   | "v4-predict"
   | "v4-predict-batch";
 
@@ -473,6 +474,28 @@ export type V4OpsPipelineRecoveryResponse = {
   governance: GovernanceContract;
 };
 
+export type V4OpsDeploymentResponse = {
+  generated_at_utc?: string;
+  source?: string;
+  release_version: string;
+  release_channel: string;
+  signing_status: string;
+  config_schema_version?: number;
+  compatibility_matrix_version?: string;
+  compatibility_matrix?: Record<string, unknown>;
+  readiness_verdict: string;
+  gates: Array<{ gate: string; status: string; blocking: boolean; detail: string }>;
+  dependency_security?: Record<string, unknown>;
+  container_readiness?: Record<string, unknown>;
+  configuration_readiness?: Record<string, unknown>;
+  prospective_summary?: Record<string, unknown>;
+  backup_status?: boolean;
+  operational_health_is_not_predictive_validation: boolean;
+  outcomes_exposed: false;
+  production_eligible: false;
+  governance: GovernanceContract;
+};
+
 const isObj = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 const isFiniteNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -591,6 +614,16 @@ export function validateV4Response(op: V4Operation, payload: unknown): boolean {
         payload.operational_health_is_not_predictive_validation === true &&
         payload.outcomes_exposed === false &&
         isObj(payload.freshness)
+      );
+    case "v4-ops-deployment":
+      return (
+        typeof payload.release_version === "string" &&
+        typeof payload.readiness_verdict === "string" &&
+        payload.signing_status === "UNSIGNED_CHECKSUM_VERIFIED_ONLY" &&
+        payload.operational_health_is_not_predictive_validation === true &&
+        payload.outcomes_exposed === false &&
+        payload.production_eligible === false &&
+        Array.isArray(payload.gates)
       );
     case "v4-predict":
       return (
