@@ -23,11 +23,13 @@ const LOCKED_GOV: GovernanceContract = {
 };
 
 describe("FlowOS V4 Gateway Allowlist & Loopback Security", () => {
-  it("allows only registered 27 V4 operations including read-only Phase 24 ops", () => {
-    assert.equal(V4_OPS.length, 27);
+  it("allows only registered 28 V4 operations including read-only Phase 24 & 27 ops", () => {
+    assert.equal(V4_OPS.length, 28);
     assert.ok(V4_OPS.includes("v4-predict"));
     assert.ok(V4_OPS.includes("v4-ops-overview"));
+    assert.ok(V4_OPS.includes("v4-ops-pipeline-recovery"));
     assert.equal(routeForV4("v4-ops-overview", {}).scope, "ops");
+    assert.equal(routeForV4("v4-ops-pipeline-recovery", {}).scope, "ops");
     assert.throws(() => routeForV4("v4-promote" as never, {}), /Unsupported V4 operation/);
   });
 
@@ -239,5 +241,34 @@ describe("FlowOS V4 Governance & Response Contract Enforcement", () => {
       globalThis.fetch = origFetch;
       invalidateV4Cache();
     }
+  });
+
+  it("enforces fail-closed governance & sealed outcomes on v4-ops-pipeline-recovery", () => {
+    const validRecovery = {
+      data_freshness_status: "WAITING_FOR_MARKET_DATA",
+      operational_health_is_not_predictive_validation: true,
+      outcomes_exposed: false,
+      freshness: { window: { target_session: "2026-12-29" } },
+      governance: LOCKED_GOV,
+    };
+    assert.equal(validateV4Response("v4-ops-pipeline-recovery", validRecovery), true);
+    assert.equal(
+      validateV4Response("v4-ops-pipeline-recovery", { ...validRecovery, outcomes_exposed: true }),
+      false
+    );
+    assert.equal(
+      validateV4Response("v4-ops-pipeline-recovery", {
+        ...validRecovery,
+        operational_health_is_not_predictive_validation: false,
+      }),
+      false
+    );
+    assert.equal(
+      validateV4Response("v4-ops-pipeline-recovery", {
+        ...validRecovery,
+        governance: { ...LOCKED_GOV, pit_certified: true },
+      }),
+      false
+    );
   });
 });
