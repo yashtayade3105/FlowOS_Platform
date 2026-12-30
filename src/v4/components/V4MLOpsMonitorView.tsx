@@ -13,6 +13,7 @@ import {
 import { BOOK_NAMES, BOOKS, num, type Book } from "../../../model";
 import type {
   V4OpsBackupsResponse,
+  V4OpsDeploymentResponse,
   V4OpsDriftResponse,
   V4OpsIncidentsResponse,
   V4OpsOverviewResponse,
@@ -22,7 +23,7 @@ import type {
 } from "../contracts";
 import { V4ErrorNotice, V4LoadingBlock, useV4Resource } from "./V4HooksAndUi";
 
-type OpsTab = "health" | "recovery" | "drift" | "incidents" | "backups" | "retraining" | "pit";
+type OpsTab = "health" | "recovery" | "deployment" | "drift" | "incidents" | "backups" | "retraining" | "pit";
 
 export function V4MLOpsMonitorView({
   operatorKey,
@@ -42,6 +43,7 @@ export function V4MLOpsMonitorView({
   const retRes = useV4Resource<V4OpsRetrainingResponse>("v4-ops-retraining", {}, true, operatorKey, refreshToken);
   const pitRes = useV4Resource<V4OpsPitReadinessResponse>("v4-ops-pit-readiness", {}, true, operatorKey, refreshToken);
   const recRes = useV4Resource<V4OpsPipelineRecoveryResponse>("v4-ops-pipeline-recovery", {}, true, operatorKey, refreshToken);
+  const depRes = useV4Resource<V4OpsDeploymentResponse>("v4-ops-deployment", {}, true, operatorKey, refreshToken);
 
   if (overviewRes.loading && !overviewRes.data) {
     return <V4LoadingBlock label="Loading Enterprise MLOps telemetry, drift & recovery status…" />;
@@ -133,6 +135,7 @@ export function V4MLOpsMonitorView({
             [
               ["health", "Pipeline & Scheduler"],
               ["recovery", `Freshness & Recovery (${String(rec?.data_freshness_status ?? "—")})`],
+              ["deployment", "Deployment & Release"],
               ["drift", "Model & Feature Drift"],
               ["incidents", `Incidents & Alerts (${incs?.active_incidents ?? 0})`],
               ["backups", "Backup & Restore"],
@@ -634,6 +637,93 @@ export function V4MLOpsMonitorView({
               ))}
             </ul>
           </div>
+        </section>
+      )}
+
+      {tab === "deployment" && (
+        <section className="panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Deployment Readiness &amp; Release Engineering</h2>
+              <p>
+                Version: <code>{String(depRes.data?.release_version ?? "—")}</code> · Signing:{" "}
+                <code>{String(depRes.data?.signing_status ?? "—")}</code> · Channel:{" "}
+                <code>{String(depRes.data?.release_channel ?? "—")}</code>
+              </p>
+            </div>
+            <span className="badge warning">
+              <LockKeyhole size={12} /> {String(depRes.data?.governance?.policy ?? "SHADOW_ONLY")} ·{" "}
+              {String(depRes.data?.readiness_verdict ?? "LOADING")}
+            </span>
+          </div>
+          {depRes.loading && !depRes.data ? (
+            <V4LoadingBlock label="Loading release manifest & deployment readiness gates…" />
+          ) : depRes.error ? (
+            <V4ErrorNotice title="Deployment Readiness Unavailable" error={depRes.error} errorCode={depRes.errorCode} />
+          ) : (
+            <>
+              <div className="stats-grid" style={{ padding: "14px 18px" }}>
+                <div className="stat">
+                  <div className="stat-top"><span>Readiness Verdict</span></div>
+                  <div className="stat-value policy-text">{String(depRes.data?.readiness_verdict ?? "—")}</div>
+                  <div className="stat-sub">Config v{String(depRes.data?.config_schema_version ?? "—")} · Matrix {String(depRes.data?.compatibility_matrix_version ?? "—")}</div>
+                </div>
+                <div className="stat">
+                  <div className="stat-top"><span>API Compatibility</span></div>
+                  <div className="stat-value policy-text">
+                    {(depRes.data?.compatibility_matrix as Record<string, unknown> | undefined)?.compatible ? "COMPATIBLE" : "CHECK"}
+                  </div>
+                  <div className="stat-sub">
+                    Backend ops: {String(((depRes.data?.compatibility_matrix as Record<string, Record<string, unknown>> | undefined)?.backend)?.ops_endpoints_exposed ?? "—")} · Frontend ops: {String(((depRes.data?.compatibility_matrix as Record<string, Record<string, unknown>> | undefined)?.frontend)?.supported_v4_ops_count ?? "—")}
+                  </div>
+                </div>
+                <div className="stat">
+                  <div className="stat-top"><span>Dependency Scans</span></div>
+                  <div className="stat-value policy-text">{String(depRes.data?.dependency_security?.npm_audit_status ?? "—")}</div>
+                  <div className="stat-sub">
+                    Python advisory: {String(depRes.data?.dependency_security?.python_advisory_scan_status ?? "INCOMPLETE")}
+                  </div>
+                </div>
+                <div className="stat">
+                  <div className="stat-top"><span>Prospective Continuity</span></div>
+                  <div className="stat-value">
+                    {Number(depRes.data?.prospective_summary?.mature_untouched_sessions ?? 0)} / {Number(depRes.data?.prospective_summary?.min_mature_sessions_required ?? 120)}
+                  </div>
+                  <div className="stat-sub">
+                    Official: {String(depRes.data?.prospective_summary?.official_captured_sessions ?? "—")} · Frozen Match: {String(depRes.data?.prospective_summary?.frozen_model_sha_match ?? "—")}
+                  </div>
+                </div>
+              </div>
+              <div className="health-list" style={{ padding: "0 18px 14px" }}>
+                <div><span>Config Profiles Valid</span><code>{String(depRes.data?.configuration_readiness?.all_profiles_valid ?? "—")}</code></div>
+                <div><span>Sanitized Env Templates Clean</span><code>{String(depRes.data?.configuration_readiness?.all_env_templates_clean ?? "—")}</code></div>
+                <div><span>Container Specs / Daemon / Runtime Verified</span><code>{`${String(depRes.data?.container_readiness?.specs_all_passed ?? false)} / ${String(depRes.data?.container_readiness?.docker_daemon_reachable ?? false)} / ${String(depRes.data?.container_readiness?.container_runtime_execution_verified ?? false)}`}</code></div>
+                <div><span>Isolated Backup Rehearsal Passed</span><code>{String(depRes.data?.backup_status ?? false)}</code></div>
+              </div>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Gate</th>
+                      <th>Status</th>
+                      <th>Blocking</th>
+                      <th>Evidence</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(depRes.data?.gates ?? []).map((g) => (
+                      <tr key={g.gate}>
+                        <td><strong>{g.gate}</strong></td>
+                        <td><span className={`badge ${g.status === "PASS" ? "positive" : "warning"}`}>{g.status}</span></td>
+                        <td>{String(g.blocking)}</td>
+                        <td>{g.detail}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </section>
       )}
     </>
