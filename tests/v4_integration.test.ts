@@ -271,4 +271,21 @@ describe("FlowOS V4 Governance & Response Contract Enforcement", () => {
       false
     );
   });
+
+  it("enforces Phase 28 array-parameter rejection & browser CSP/COOP headers", async () => {
+    assert.throws(
+      () => routeForV4("v4-model-detail", { model_id: ["a", "b"], version: "v1" } as unknown as Record<string, unknown>),
+      /Invalid/
+    );
+    const mod = (await import(new URL("../next.config.mjs", import.meta.url).href)) as {
+      default: { headers: () => Promise<Array<{ headers: Array<{ key: string; value: string }> }>> };
+    };
+    const headerRules = await mod.default.headers();
+    const hdrMap = Object.fromEntries(headerRules[0].headers.map((h) => [h.key, h.value]));
+    assert.equal(hdrMap["X-Frame-Options"], "DENY");
+    assert.equal(hdrMap["X-Content-Type-Options"], "nosniff");
+    assert.equal(hdrMap["Cross-Origin-Opener-Policy"], "same-origin");
+    assert.match(hdrMap["Content-Security-Policy"], /object-src 'none'/);
+    assert.match(hdrMap["Content-Security-Policy"], /frame-ancestors 'none'/);
+  });
 });
