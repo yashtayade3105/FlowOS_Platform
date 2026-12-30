@@ -23,11 +23,12 @@ const LOCKED_GOV: GovernanceContract = {
 };
 
 describe("FlowOS V4 Gateway Allowlist & Loopback Security", () => {
-  it("allows only registered 28 V4 operations including read-only Phase 24 & 27 ops", () => {
-    assert.equal(V4_OPS.length, 28);
+  it("allows only registered 29 V4 operations including read-only Phase 24, 27 & 29 ops", () => {
+    assert.equal(V4_OPS.length, 29);
     assert.ok(V4_OPS.includes("v4-predict"));
     assert.ok(V4_OPS.includes("v4-ops-overview"));
     assert.ok(V4_OPS.includes("v4-ops-pipeline-recovery"));
+    assert.ok(V4_OPS.includes("v4-ops-deployment"));
     assert.equal(routeForV4("v4-ops-overview", {}).scope, "ops");
     assert.equal(routeForV4("v4-ops-pipeline-recovery", {}).scope, "ops");
     assert.throws(() => routeForV4("v4-promote" as never, {}), /Unsupported V4 operation/);
@@ -287,5 +288,23 @@ describe("FlowOS V4 Governance & Response Contract Enforcement", () => {
     assert.equal(hdrMap["Cross-Origin-Opener-Policy"], "same-origin");
     assert.match(hdrMap["Content-Security-Policy"], /object-src 'none'/);
     assert.match(hdrMap["Content-Security-Policy"], /frame-ancestors 'none'/);
+  });
+
+  it("enforces fail-closed governance & unsigned checksum honesty on v4-ops-deployment", () => {
+    const validDep = {
+      release_version: "4.0.0-rc.1-research",
+      release_channel: "RESEARCH_ONLY_CANDIDATE",
+      signing_status: "UNSIGNED_CHECKSUM_VERIFIED_ONLY",
+      readiness_verdict: "PASS_LOCAL_RESEARCH_DEPLOYMENT",
+      gates: [],
+      operational_health_is_not_predictive_validation: true,
+      outcomes_exposed: false,
+      production_eligible: false,
+      governance: LOCKED_GOV,
+    };
+    assert.equal(validateV4Response("v4-ops-deployment", validDep), true);
+    assert.equal(validateV4Response("v4-ops-deployment", { ...validDep, production_eligible: true }), false);
+    assert.equal(validateV4Response("v4-ops-deployment", { ...validDep, outcomes_exposed: true }), false);
+    assert.equal(validateV4Response("v4-ops-deployment", { ...validDep, signing_status: "SIGNED" }), false);
   });
 });
