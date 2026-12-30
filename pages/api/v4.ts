@@ -29,6 +29,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+
+  for (const val of Object.values(req.query)) {
+    if (Array.isArray(val)) {
+      return res.status(400).json({ error: "Duplicate array query parameters are not permitted." });
+    }
+  }
 
   const op = String(req.query.op ?? "") as V4Operation;
   if (!V4_OPS.includes(op)) {
@@ -99,7 +106,26 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       cache: "no-store",
     });
 
-    const rawText = await upstream.text();
+    let rawText = "";
+    if (upstream.body) {
+      const reader = upstream.body.getReader();
+      let totalBytes = 0;
+      const maxBytes = 8 * 1024 * 1024;
+      const chunks: Uint8Array[] = [];
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel();
+          return res.status(502).json({ error: "V4 backend response exceeded 8 MiB safety ceiling." });
+        }
+        chunks.push(value);
+      }
+      rawText = Buffer.concat(chunks).toString("utf8");
+    } else {
+      rawText = await upstream.text();
+    }
     let payload: Record<string, unknown> | null = null;
     try {
       payload = JSON.parse(rawText) as Record<string, unknown>;
