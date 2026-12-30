@@ -100,12 +100,29 @@ export function V4SystemHealthAuditView({
   const govRes = useV4Resource<V4GovernanceResponse>("v4-governance", {}, true, operatorKey, refreshToken);
   const telemRes = useV4Resource<V4TelemetryResponse>("v4-telemetry", {}, true, operatorKey, refreshToken);
   const auditRes = useV4Resource<V4AuditStatus>("v4-audit-status", {}, true, operatorKey, refreshToken);
+  const accRes = useV4Resource<{
+    release_version: string;
+    overall_verdict: string;
+    engineering_acceptance: string;
+    operational_acceptance: string;
+    security_acceptance: string;
+    native_deployment_acceptance: string;
+    container_deployment_acceptance: string;
+    scientific_validation_status: string;
+    pit_certification_status: string;
+    prospective_validation_status: string;
+    production_eligibility: false;
+    gates_passed: number;
+    gates_total: number;
+    pit_blockers: string[];
+  }>("v4-ops-acceptance", {}, true, operatorKey, refreshToken);
 
   if (healthRes.loading && !healthRes.data) return <V4LoadingBlock label="Inspecting V4 backend health, telemetry & Phase 20A audit…" />;
 
   const h = healthRes.data;
   const t = telemRes.data?.telemetry;
   const a = auditRes.data;
+  const acc = accRes.data;
 
   return (
     <>
@@ -160,6 +177,33 @@ export function V4SystemHealthAuditView({
             <div><span>Rejections (Auth / Invalid Input / Stale)</span><strong>Auth={t.counters.auth_failures ?? 0} · Input={t.counters.invalid_input_rejections ?? 0} · Stale={t.counters.stale_data_rejections ?? 0}</strong></div>
             <div><span>Integrity &amp; Governance Violations</span><strong>Integrity={t.counters.integrity_failures ?? 0} · Gov={t.counters.governance_violations ?? 0}</strong></div>
           </div>
+        </section>
+      )}
+
+      {acc && (
+        <section className="panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Final Project Acceptance (Phase 30 — <code>{acc.release_version}</code>)</h2>
+              <p>Overall Verdict: <strong>{acc.overall_verdict}</strong> · Gates: {acc.gates_passed} / {acc.gates_total} · Engineering completion is kept strictly separate from scientific validation.</p>
+            </div>
+            <span className="badge neutral">SHADOW_ONLY</span>
+          </div>
+          <div className="health-list">
+            <div><span>Engineering Acceptance</span><strong>{acc.engineering_acceptance}</strong></div>
+            <div><span>Operational Acceptance</span><strong>{acc.operational_acceptance}</strong></div>
+            <div><span>Security Acceptance</span><strong>{acc.security_acceptance}</strong></div>
+            <div><span>Native / Container Deployment</span><strong>{acc.native_deployment_acceptance} · {acc.container_deployment_acceptance}</strong></div>
+            <div><span>Scientific Validation</span><strong>{acc.scientific_validation_status}</strong></div>
+            <div><span>PIT Certification</span><strong>{acc.pit_certification_status}</strong></div>
+            <div><span>Prospective Validation</span><strong>{acc.prospective_validation_status}</strong></div>
+            <div><span>Production Eligibility</span><strong>{String(acc.production_eligibility)}</strong></div>
+          </div>
+          {acc.pit_blockers?.length > 0 && (
+            <div className="muted" style={{ marginTop: "0.75rem", fontSize: "0.82rem" }}>
+              Open PIT Blockers: {acc.pit_blockers.join(" · ")}
+            </div>
+          )}
         </section>
       )}
 

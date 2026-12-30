@@ -23,14 +23,16 @@ const LOCKED_GOV: GovernanceContract = {
 };
 
 describe("FlowOS V4 Gateway Allowlist & Loopback Security", () => {
-  it("allows only registered 29 V4 operations including read-only Phase 24, 27 & 29 ops", () => {
-    assert.equal(V4_OPS.length, 29);
+  it("allows only registered 30 V4 operations including read-only Phase 24, 27, 29 & 30 ops", () => {
+    assert.equal(V4_OPS.length, 30);
     assert.ok(V4_OPS.includes("v4-predict"));
     assert.ok(V4_OPS.includes("v4-ops-overview"));
     assert.ok(V4_OPS.includes("v4-ops-pipeline-recovery"));
     assert.ok(V4_OPS.includes("v4-ops-deployment"));
+    assert.ok(V4_OPS.includes("v4-ops-acceptance"));
     assert.equal(routeForV4("v4-ops-overview", {}).scope, "ops");
     assert.equal(routeForV4("v4-ops-pipeline-recovery", {}).scope, "ops");
+    assert.equal(routeForV4("v4-ops-acceptance", {}).scope, "ops");
     assert.throws(() => routeForV4("v4-promote" as never, {}), /Unsupported V4 operation/);
   });
 

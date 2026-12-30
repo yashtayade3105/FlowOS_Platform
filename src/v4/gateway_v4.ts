@@ -30,6 +30,7 @@ export const V4_OPS: readonly V4Operation[] = [
   "v4-ops-pit-readiness",
   "v4-ops-pipeline-recovery",
   "v4-ops-deployment",
+  "v4-ops-acceptance",
   "v4-predict",
   "v4-predict-batch",
 ] as const;
@@ -208,6 +209,8 @@ export function routeForV4(
       return { method: "GET", route: "/api/v4/ops/pipeline-recovery", scope: "ops" };
     case "v4-ops-deployment":
       return { method: "GET", route: "/api/v4/ops/deployment-readiness", scope: "ops" };
+    case "v4-ops-acceptance":
+      return { method: "GET", route: "/api/v4/ops/acceptance", scope: "ops" };
     case "v4-predict":
       return { method: "POST", route: "/api/v4/research/predict", scope: "infer" };
     case "v4-predict-batch":

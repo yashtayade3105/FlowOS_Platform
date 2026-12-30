@@ -41,6 +41,7 @@ export type V4Operation =
   | "v4-ops-pit-readiness"
   | "v4-ops-pipeline-recovery"
   | "v4-ops-deployment"
+  | "v4-ops-acceptance"
   | "v4-predict"
   | "v4-predict-batch";
 
@@ -620,6 +621,15 @@ export function validateV4Response(op: V4Operation, payload: unknown): boolean {
         typeof payload.release_version === "string" &&
         typeof payload.readiness_verdict === "string" &&
         payload.signing_status === "UNSIGNED_CHECKSUM_VERIFIED_ONLY" &&
+        payload.operational_health_is_not_predictive_validation === true &&
+        payload.outcomes_exposed === false &&
+        payload.production_eligible === false &&
+        Array.isArray(payload.gates)
+      );
+    case "v4-ops-acceptance":
+      return (
+        typeof payload.release_version === "string" &&
+        typeof payload.overall_verdict === "string" &&
         payload.operational_health_is_not_predictive_validation === true &&
         payload.outcomes_exposed === false &&
         payload.production_eligible === false &&
