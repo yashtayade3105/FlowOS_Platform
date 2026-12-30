@@ -16,12 +16,13 @@ import type {
   V4OpsDriftResponse,
   V4OpsIncidentsResponse,
   V4OpsOverviewResponse,
+  V4OpsPipelineRecoveryResponse,
   V4OpsPitReadinessResponse,
   V4OpsRetrainingResponse,
 } from "../contracts";
 import { V4ErrorNotice, V4LoadingBlock, useV4Resource } from "./V4HooksAndUi";
 
-type OpsTab = "health" | "drift" | "incidents" | "backups" | "retraining" | "pit";
+type OpsTab = "health" | "recovery" | "drift" | "incidents" | "backups" | "retraining" | "pit";
 
 export function V4MLOpsMonitorView({
   operatorKey,
@@ -40,6 +41,7 @@ export function V4MLOpsMonitorView({
   const bkpRes = useV4Resource<V4OpsBackupsResponse>("v4-ops-backups", {}, true, operatorKey, refreshToken);
   const retRes = useV4Resource<V4OpsRetrainingResponse>("v4-ops-retraining", {}, true, operatorKey, refreshToken);
   const pitRes = useV4Resource<V4OpsPitReadinessResponse>("v4-ops-pit-readiness", {}, true, operatorKey, refreshToken);
+  const recRes = useV4Resource<V4OpsPipelineRecoveryResponse>("v4-ops-pipeline-recovery", {}, true, operatorKey, refreshToken);
 
   if (overviewRes.loading && !overviewRes.data) {
     return <V4LoadingBlock label="Loading Enterprise MLOps telemetry, drift & recovery status…" />;
@@ -61,6 +63,16 @@ export function V4MLOpsMonitorView({
   const arts = (ov.artifacts || {}) as Record<string, any>;
   const bkpOv = (ov.backup_and_recovery || {}) as Record<string, any>;
   const incs = ov.incidents_summary;
+  const rec = recRes.data;
+  const recFresh = (rec?.freshness || {}) as Record<string, any>;
+  const recWin = (recFresh.window || {}) as Record<string, any>;
+  const recWh = (rec?.warehouse || {}) as Record<string, any>;
+  const recSrc = (rec?.source_health || {}) as Record<string, any>;
+  const recSched = (rec?.scheduler || {}) as Record<string, any>;
+  const recProsp = (rec?.prospective || {}) as Record<string, any>;
+  const recRca = (rec?.root_cause || {}) as Record<string, any>;
+  const recExec = (rec?.recovery || {}) as Record<string, any>;
+  const recInc = (rec?.incidents || {}) as Record<string, any>;
 
   const driftData = driftRes.data;
   const bookDrift = (driftData?.books?.[selectedBook] || {}) as Record<string, any>;
@@ -90,10 +102,10 @@ export function V4MLOpsMonitorView({
         <div className="stat">
           <div className="stat-top"><span>Prospective Capture</span><span className="stat-icon blue"><Clock3 size={17} /></span></div>
           <div className="stat-value">
-            {Number(prosp.mature_untouched_sessions ?? 0)} / {Number(prosp.min_mature_sessions_required ?? 120)}
+            {Number(recProsp.mature_untouched_sessions ?? prosp.mature_untouched_sessions ?? 0)} / {Number(recProsp.min_mature_sessions_required ?? prosp.min_mature_sessions_required ?? 120)}
           </div>
           <div className="stat-sub">
-            {String(prosp.status || "WAITING")} · Scheduler: {String(prosp.scheduler?.state ?? (prosp.scheduler?.available ? "READY" : "PORTABLE"))}
+            Official: {Number(recProsp.official_captured_sessions ?? prosp.official_captured_sessions ?? 0)} · Missed: {Number(recProsp.missed_sessions_count ?? prosp.missing_session_count ?? 0)} · Pending: {Number(recProsp.pending_outcome_maturity_sessions ?? 0)}
           </div>
         </div>
         <div className="stat">
@@ -120,6 +132,7 @@ export function V4MLOpsMonitorView({
           {(
             [
               ["health", "Pipeline & Scheduler"],
+              ["recovery", `Freshness & Recovery (${String(rec?.data_freshness_status ?? "—")})`],
               ["drift", "Model & Feature Drift"],
               ["incidents", `Incidents & Alerts (${incs?.active_incidents ?? 0})`],
               ["backups", "Backup & Restore"],
@@ -178,14 +191,198 @@ export function V4MLOpsMonitorView({
               <span className="badge positive">{prosp.frozen_model_verified ? "Frozen Model SHA Verified" : "Unverified"}</span>
             </div>
             <div className="health-list">
+              <div><span>Data Freshness Verdict</span><span className={"badge " + (rec?.data_freshness_status === "DATA_READY" ? "positive" : "warning")}>{String(rec?.data_freshness_status ?? "—")}</span></div>
               <div><span>Protocol Anchor Date</span><strong>{String(prosp.anchor_date ?? "2026-12-28")}</strong></div>
               <div><span>First Scheduled Capture Due</span><strong>{String(prosp.first_capture_due_ist ?? "2026-12-29T08:15:00+05:30")}</strong></div>
-              <div><span>Official Captured / Mature / Missing</span><strong>{Number(prosp.official_captured_sessions ?? 0)} / {Number(prosp.mature_untouched_sessions ?? 0)} / {Number(prosp.missing_session_count ?? 0)}</strong></div>
-              <div><span>Windows Scheduler Last Result</span><strong>Code {String(prosp.scheduler?.last_task_result ?? "—")} · Missed Runs: {String(prosp.scheduler?.number_of_missed_runs ?? 0)}</strong></div>
-              <div><span>Next Run Time</span><strong>{String(prosp.scheduler?.next_run_time ?? "—")}</strong></div>
+              <div><span>Official Captured / Pending / Mature / Missed</span><strong>{Number(recProsp.official_captured_sessions ?? prosp.official_captured_sessions ?? 0)} / {Number(recProsp.pending_outcome_maturity_sessions ?? 0)} / {Number(recProsp.mature_untouched_sessions ?? prosp.mature_untouched_sessions ?? 0)} / {Number(recProsp.missed_sessions_count ?? prosp.missing_session_count ?? 0)}</strong></div>
+              <div><span>Next Eligible Capture Target</span><strong>{String(recProsp.next_eligible_capture?.target_session ?? recWin.target_session ?? "—")} &rarr; entry {String(recProsp.next_eligible_capture?.entry_session ?? recWin.entry_session ?? "—")}</strong></div>
+              <div><span>Windows Scheduler Repetition</span><strong>{String(recSched.repetition_interval ?? (recSched.has_window_repetition ? "PT20M" : "NONE"))} · Gaps: {Array.isArray(recSched.identified_gaps) ? recSched.identified_gaps.length : "—"}</strong></div>
+              <div><span>Windows Scheduler Last Result</span><strong>Code {String(recSched.task_info?.last_task_result ?? prosp.scheduler?.last_task_result ?? "—")} · Missed Runs: {String(recSched.task_info?.number_of_missed_runs ?? prosp.scheduler?.number_of_missed_runs ?? 0)}</strong></div>
+              <div><span>Next Run Time</span><strong>{String(recSched.next_run_time ?? prosp.scheduler?.next_run_time ?? "—")}</strong></div>
             </div>
           </section>
         </div>
+      )}
+
+      {tab === "recovery" && (
+        <>
+          {recRes.loading && !rec ? (
+            <V4LoadingBlock label="Loading Phase 27 data freshness, warehouse watermarks & isolated recovery telemetry…" />
+          ) : recRes.error ? (
+            <V4ErrorNotice title="Phase 27 pipeline recovery telemetry unavailable" error={recRes.error} errorCode={recRes.errorCode} />
+          ) : rec ? (
+            <>
+              <div className="stats-grid" style={{ marginBottom: "16px" }}>
+                <div className="stat">
+                  <div className="stat-top"><span>Freshness Verdict</span></div>
+                  <div className="stat-value policy-text">{String(rec.data_freshness_status)}</div>
+                  <div className="stat-sub">Capture Ready: {String(rec.capture_ready)} · PIT Certified: {String(rec.predictive_pit_certified ?? false)}</div>
+                </div>
+                <div className="stat">
+                  <div className="stat-top"><span>Target Session &amp; Deadline</span></div>
+                  <div className="stat-value policy-text">{String(recWin.target_session ?? "—")}</div>
+                  <div className="stat-sub">Entry: {String(recWin.entry_session ?? "—")} · Open Window: {String(recWin.within_pre_publish_window ? "PRE_PUBLISH" : (recWin.deadline_expired ? "EXPIRED" : "ELIGIBLE"))}</div>
+                </div>
+                <div className="stat">
+                  <div className="stat-top"><span>Upstream FlowOS API</span></div>
+                  <div className="stat-value policy-text">{String(recSrc.status ?? "—")}</div>
+                  <div className="stat-sub">Upstream Latest: {String(recSrc.upstream_latest_date ?? "—")} · PG Eq Max: {String(recWh.watermarks?.equity_price_max ?? "—")}</div>
+                </div>
+                <div className="stat">
+                  <div className="stat-top"><span>Isolated Recovery &amp; RCA</span></div>
+                  <div className="stat-value policy-text">{String(recExec.recovery_status ?? "—")}</div>
+                  <div className="stat-sub">Root Cause: {String(recRca.root_cause_status ?? "—")} · Backfill: {String(recProsp.backfill_attempted ?? false)}</div>
+                </div>
+              </div>
+
+              <div className="bottom-grid">
+                <section className="panel">
+                  <div className="panel-heading">
+                    <div>
+                      <h2>PostgreSQL Read-Only Watermarks &amp; Benchmark APIs</h2>
+                      <p>Read-only PG probe + upstream authorized FlowOS API dates (zero DB writes)</p>
+                    </div>
+                    <span className={"badge " + (rec.infrastructure_reachable ? "positive" : "warning")}>
+                      {rec.infrastructure_reachable ? "INFRA REACHABLE" : "PARTIAL/PORTABLE"}
+                    </span>
+                  </div>
+                  <div className="health-list">
+                    <div><span>PG Equity Price Max Date</span><strong>{String(recWh.watermarks?.equity_price_max ?? "—")}</strong></div>
+                    <div><span>PG ETF / Macro / VIX Max</span><strong>{String(recWh.watermarks?.etf_price_max ?? "—")} · Macro {String(recWh.watermarks?.macro_max ?? "—")} · VIX {String(recWh.watermarks?.vix_max ?? "—")}</strong></div>
+                    <div><span>PG Russell DM / Growth / Value Max</span><strong>{String(recWh.watermarks?.dm_russell_max ?? "—")} / {String(recWh.watermarks?.dm_growth_max ?? "—")} / {String(recWh.watermarks?.dm_value_max ?? "—")}</strong></div>
+                    <div><span>Upstream ETF Dates (IWO / IWM / SPY)</span><strong>{String(recFresh.benchmark?.upstream_api_max_dates?.IWO ?? "—")} · {String(recFresh.benchmark?.upstream_api_max_dates?.IWM ?? "—")} · {String(recFresh.benchmark?.upstream_api_max_dates?.SPY ?? "—")}</strong></div>
+                    <div><span>Benchmark Staging Fresh</span><span className={"badge " + (recFresh.benchmark?.fresh ? "positive" : "warning")}>{String(recFresh.benchmark?.fresh ?? false)}</span></div>
+                  </div>
+                  {recWh.book_coverage && (
+                    <div className="table-scroll" style={{ marginTop: "12px" }}>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Book</th>
+                            <th>Active Members</th>
+                            <th>Matched Valid</th>
+                            <th>Bad OHLCV</th>
+                            <th>Coverage</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Object.entries(recWh.book_coverage as Record<string, Record<string, any>>).map(([bk, cov]) => (
+                            <tr key={bk}>
+                              <td><strong>{BOOK_NAMES[bk as Book] ?? bk}</strong></td>
+                              <td>{num(Number(cov.active_members ?? 0))}</td>
+                              <td>{num(Number(cov.matched_valid ?? 0))}</td>
+                              <td>{num(Number(cov.bad_ohlcv ?? 0))}</td>
+                              <td>{num(Number(cov.coverage_ratio ?? 0) * 100, 1)}%</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+
+                <section className="panel">
+                  <div className="panel-heading">
+                    <div>
+                      <h2>Prospective Capture Protocol &amp; Scheduler Hardening</h2>
+                      <p><code>{String(recSched.task_name ?? "FlowOS_V4_Prospective_Shadow_Capture")}</code> · V3 Preserved: <code>{String(recSched.v3_scheduler_preserved ?? true)}</code></p>
+                    </div>
+                    <span className={"badge " + (recSched.scheduler_operational ? "positive" : "warning")}>
+                      {recSched.scheduler_operational ? "SCHEDULER OPERATIONAL" : "NEEDS HARDENING"}
+                    </span>
+                  </div>
+                  <div className="health-list">
+                    <div><span>Official Captured Sessions</span><strong>{Number(recProsp.official_captured_sessions ?? 0)}</strong></div>
+                    <div><span>Mature Untouched Sessions</span><strong>{Number(recProsp.mature_untouched_sessions ?? 0)} / {Number(recProsp.min_mature_sessions_required ?? 120)}</strong></div>
+                    <div><span>Pending Outcome Maturity</span><strong>{Number(recProsp.pending_outcome_maturity_sessions ?? 0)}</strong></div>
+                    <div><span>Missed Official Sessions</span><strong>{Array.isArray(recProsp.missed_sessions) && recProsp.missed_sessions.length ? recProsp.missed_sessions.join(", ") : "None"}</strong></div>
+                    <div><span>Frozen Russell SHA Verified</span><span className={"badge " + (recProsp.frozen_model_integrity?.verified ? "positive" : "danger")}>{String(recProsp.frozen_model_integrity?.verified ?? false)}</span></div>
+                    <div><span>Ledger Chain Integrity</span><span className={"badge " + (recProsp.ledger_integrity?.valid ? "positive" : "danger")}>{String(recProsp.ledger_integrity?.valid ?? false)}</span></div>
+                    <div><span>Repetition / Exit Meaning</span><strong>{String(recSched.repetition_interval ?? "NONE")} · {String(recSched.task_info?.last_result_meaning ?? "—")}</strong></div>
+                  </div>
+                  {Array.isArray(recFresh.reasons) && recFresh.reasons.length > 0 && (
+                    <div style={{ padding: "12px 16px 0", fontSize: "12px" }}>
+                      <strong>Freshness Determination Reasons:</strong>
+                      <ul style={{ margin: "6px 0 0", paddingLeft: "18px", lineHeight: 1.6 }}>
+                        {(recFresh.reasons as string[]).map((rs) => (
+                          <li key={rs}>{rs}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              {(Array.isArray(recRca.primary_root_causes) && recRca.primary_root_causes.length > 0) && (
+                <section className="panel" style={{ marginTop: "16px" }}>
+                  <div className="panel-heading">
+                    <div>
+                      <h2>Confirmed Root Causes &amp; Active Pipeline Alerts</h2>
+                      <p>Milestones verified from genuine local telemetry · Outcomes remain sealed (<code>outcomes_exposed=false</code>)</p>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", padding: "0 18px 14px" }}>
+                    {Object.entries((rec.milestones || {}) as Record<string, boolean>).map(([ms, ok]) => (
+                      <span key={ms} className={"badge " + (ok ? "positive" : "warning")}>{ms}: {String(ok)}</span>
+                    ))}
+                  </div>
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>ID</th>
+                          <th>Severity</th>
+                          <th>Category</th>
+                          <th>Confirmed Summary</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(recRca.primary_root_causes as Record<string, any>[]).map((rc) => (
+                          <tr key={String(rc.id)}>
+                            <td><strong>{String(rc.id)}</strong></td>
+                            <td><span className={"badge " + (rc.severity === "CRITICAL" ? "danger" : "warning")}>{String(rc.severity)}</span></td>
+                            <td><code>{String(rc.category)}</code></td>
+                            <td>{String(rc.summary)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {Array.isArray(recInc.recent_alerts) && recInc.recent_alerts.length > 0 && (
+                    <div className="table-scroll" style={{ marginTop: "14px" }}>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Alert Code</th>
+                            <th>Severity</th>
+                            <th>Remediation Guidance &amp; Message</th>
+                            <th>Timestamp (UTC)</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(recInc.recent_alerts as Record<string, any>[]).slice(0, 10).map((al, idx) => (
+                            <tr key={`${al.fingerprint ?? al.category ?? idx}-${idx}`}>
+                              <td><code>{String(al.category ?? "ALERT")}</code></td>
+                              <td><span className={"badge " + (al.severity === "CRITICAL" || al.severity === "HIGH" ? "danger" : "warning")}>{String(al.severity)}</span></td>
+                              <td>{String(al.message ?? "")}</td>
+                              <td>{String(al.at_utc ?? "").slice(0, 19)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )}
+            </>
+          ) : (
+            <div className="empty">
+              <RefreshCw size={22} />
+              <h3>Pipeline Recovery Telemetry Unavailable</h3>
+              <p>Ensure the V4 backend API is connected with ops scope credentials.</p>
+            </div>
+          )}
+        </>
       )}
 
       {tab === "drift" && (

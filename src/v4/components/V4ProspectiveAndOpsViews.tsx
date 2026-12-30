@@ -75,7 +75,11 @@ export function V4ProspectiveMonitorView({
         <div className="health-list">
           <div><span>Frozen Russell Shadow Model</span><strong>{p.frozen_model_id}</strong></div>
           <div><span>Frozen Artifact SHA-256</span><code className="hash-value">{p.frozen_model_sha256}</code></div>
-          <div><span>Required Mature Forward Sessions</span><strong>{p.min_mature_sessions_required}</strong></div>
+          <div><span>Official Captured / Pending Maturity</span><strong>{p.official_captured_sessions ?? p.collected_entries} captured · {p.pending_outcome_maturity_sessions ?? 0} pending maturity</strong></div>
+          <div><span>Missed Official Sessions (Zero Backfill)</span><strong>{p.missed_sessions_count ?? 0}{(p.missed_sessions?.length ? ` (${p.missed_sessions.join(", ")})` : "")}</strong></div>
+          <div><span>Next Eligible Capture Window</span><strong>{p.next_eligible_capture?.target_session ?? "—"} &rarr; entry {p.next_eligible_capture?.entry_session ?? "—"}</strong></div>
+          <div><span>Required Mature Forward Sessions</span><strong>{p.mature_sessions} / {p.min_mature_sessions_required}</strong></div>
+          <div><span>Ledger Integrity Valid</span><span className={"badge " + (p.ledger_integrity_valid ? "positive" : "warning")}>{String(p.ledger_integrity_valid ?? "UNVERIFIED")}</span></div>
           <div><span>Outcomes Exposed to UI</span><span className="badge positive">FALSE (Sealed)</span></div>
         </div>
       </section>
